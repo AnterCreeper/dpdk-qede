@@ -26,8 +26,13 @@ enum ecore_int_mode {
 struct ecore_sb_info {
 	void *sb_virt; /* ptr to "struct status_block_e{4,5}" */
 	u32 sb_size; /* size of "struct status_block_e{4,5}" */
-	__le16 *sb_pi_array; /* ptr to "sb_virt->pi_array" */
-	__le32 *sb_prod_index; /* ptr to "sb_virt->prod_index" */
+	/* Both point into the status block, which the chip updates by DMA
+	 * behind the CPU's back. They must be volatile, otherwise gcc >= 12
+	 * at -O2/-O3 hoists the polling loads in ecore_sb_update_sb_idx()
+	 * and ecore_attn_update_idx() out of their loops.
+	 */
+	volatile __le16 *sb_pi_array; /* ptr to "sb_virt->pi_array" */
+	volatile __le32 *sb_prod_index; /* ptr to "sb_virt->prod_index" */
 #define STATUS_BLOCK_PROD_INDEX_MASK	0xFFFFFF
 
 	dma_addr_t sb_phys;
@@ -67,8 +72,12 @@ static OSAL_INLINE u16 ecore_sb_update_sb_idx(struct ecore_sb_info *sb_info)
 	u32 prod = 0;
 	u16 rc = 0;
 
-	/* barrier(); status block is written to by the chip */
-	/* FIXME: need some sort of barrier. */
+	/* The status block is written to by the chip, so a real read
+	 * barrier is required - a compiler barrier is not enough. Without
+	 * it the SPQ poll loop never observes a new prod index and every
+	 * ramrod eventually reports "Ramrod is stuck".
+	 */
+	OSAL_RMB(sb_info->p_dev);
 	prod = OSAL_LE32_TO_CPU(*sb_info->sb_prod_index) &
 	       STATUS_BLOCK_PROD_INDEX_MASK;
 	if (sb_info->sb_ack != prod) {

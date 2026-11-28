@@ -11,6 +11,7 @@
 #include "ecore.h"
 #include "ecore_sp_api.h"
 #include "ecore_spq.h"
+#include "ecore_diag.h"
 #include "ecore_iro.h"
 #include "ecore_init_fw_funcs.h"
 #include "ecore_cxt.h"
@@ -134,6 +135,12 @@ err:
 		  OSAL_LE32_TO_CPU(p_ent->elem.hdr.cid),
 		  p_ent->elem.hdr.cmd_id, p_ent->elem.hdr.protocol_id,
 		  OSAL_LE16_TO_CPU(p_ent->elem.hdr.echo));
+
+	/* The FW is unresponsive at this point, so it may no longer raise
+	 * attentions. Scan the TX-path blocks directly to find out what
+	 * actually failed.
+	 */
+	ecore_diag_scan_all(p_hwfn, "ramrod stuck");
 
 	ecore_hw_err_notify(p_hwfn, ECORE_HW_ERR_RAMROD_FAIL);
 
@@ -370,7 +377,12 @@ enum _ecore_status_t ecore_eq_completion(struct ecore_hwfn *p_hwfn,
 		return ECORE_INVAL;
 	}
 
-	/* take a snapshot of the FW consumer */
+	/* Take a snapshot of the FW consumer. The index lives in the
+	 * status block and is written by the chip, so a real read barrier
+	 * is required before the load - a compiler barrier is not enough.
+	 * The EQE contents read below must also be ordered after this.
+	 */
+	OSAL_RMB(p_hwfn->p_dev);
 	fw_cons_idx = OSAL_LE16_TO_CPU(*p_eq->p_fw_cons);
 
 	DP_VERBOSE(p_hwfn, ECORE_MSG_SPQ, "fw_cons_idx %x\n", fw_cons_idx);

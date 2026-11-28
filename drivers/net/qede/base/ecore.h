@@ -447,8 +447,13 @@ struct ecore_dmae_info {
 
 	/* The memory location where the DMAE writes the completion
 	 * value when an operation is finished on this context.
+	 *
+	 * MUST be volatile: the DMAE writes it behind the CPU's back.
+	 * Without volatile, gcc >= 12 at -O2/-O3 hoists the polling
+	 * load in ecore_dmae_operation_wait() out of the loop and the
+	 * wait never terminates.
 	 */
-	u32 *p_completion_word;
+	volatile u32 *p_completion_word;
 
 	dma_addr_t intermediate_buffer_phys_addr;
 

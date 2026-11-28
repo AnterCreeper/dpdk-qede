@@ -13,6 +13,7 @@
 #include "ecore_init_ops.h"
 #include "ecore_rt_defs.h"
 #include "ecore_int.h"
+#include "ecore_diag.h"
 #include "reg_addr.h"
 #include "ecore_hw.h"
 #include "ecore_sriov.h"
@@ -943,6 +944,8 @@ static void ecore_int_attn_print(struct ecore_hwfn *p_hwfn,
  *
  * @return enum _ecore_status_t
  */
+
+
 static enum _ecore_status_t
 ecore_int_deassertion_aeu_bit(struct ecore_hwfn *p_hwfn,
 			      struct aeu_invert_reg_bit *p_aeu,
@@ -970,6 +973,12 @@ ecore_int_deassertion_aeu_bit(struct ecore_hwfn *p_hwfn,
 	if (p_aeu->block_index != MAX_BLOCK_ID) {
 		ecore_int_attn_print(p_hwfn, p_aeu->block_index,
 				     ATTN_TYPE_INTERRUPT, !b_fatal);
+
+		/* ecore_int_attn_print() is an empty @DPDK stub, so the
+		 * attention cause is otherwise invisible. Read the block's
+		 * status registers directly (no debug tools, no DMAE).
+		 */
+		ecore_diag_attn(p_hwfn, p_bit_name);
 }
 
 	/* @DPDK */
@@ -1883,7 +1892,7 @@ static enum _ecore_status_t ecore_int_sp_sb_alloc(struct ecore_hwfn *p_hwfn,
 enum _ecore_status_t ecore_int_register_cb(struct ecore_hwfn *p_hwfn,
 					   ecore_int_comp_cb_t comp_cb,
 					   void *cookie,
-					   u8 *sb_idx, __le16 **p_fw_cons)
+					   u8 *sb_idx, volatile __le16 **p_fw_cons)
 {
 	struct ecore_sb_sp_info *p_sp_sb = p_hwfn->p_sp_sb;
 	enum _ecore_status_t rc = ECORE_NOMEM;

@@ -839,6 +839,7 @@ qede_tx_queue_start(struct rte_eth_dev *eth_dev, uint16_t tx_queue_id)
 		params.sb_idx = TX_PI(0); /* tc = 0 */
 		p_phys_table = ecore_chain_get_pbl_phys(&txq->tx_pbl);
 		page_cnt = ecore_chain_get_page_cnt(&txq->tx_pbl);
+
 		hwfn_index = tx_queue_id % edev->num_hwfns;
 		p_hwfn = &edev->hwfns[hwfn_index];
 		if (qdev->dev_info.is_legacy)
@@ -913,6 +914,8 @@ qede_process_tx_compl(__rte_unused struct ecore_dev *edev,
 	uint16_t sw_tx_cons;
 #endif
 
+	/* Chip writes this index; order the load after prior accesses. */
+	rte_rmb();
 	hw_bd_cons = rte_le_to_cpu_16(*txq->hw_cons_ptr);
 	/* read barrier prevents speculative execution on stale data */
 	rte_rmb();
@@ -1558,6 +1561,8 @@ qede_recv_pkts_regular(void *p_rxq, struct rte_mbuf **rx_pkts, uint16_t nb_pkts)
 		rxq->rx_alloc_count -= count;
 	}
 
+	/* Chip writes this index; order the load after prior accesses. */
+	rte_rmb();
 	hw_comp_cons = rte_le_to_cpu_16(*rxq->hw_cons_ptr);
 	sw_comp_cons = ecore_chain_get_cons_idx(&rxq->rx_comp_ring);
 
@@ -1786,6 +1791,8 @@ qede_recv_pkts(void *p_rxq, struct rte_mbuf **rx_pkts, uint16_t nb_pkts)
 		rxq->rx_alloc_count -= count;
 	}
 
+	/* Chip writes this index; order the load after prior accesses. */
+	rte_rmb();
 	hw_comp_cons = rte_le_to_cpu_16(*rxq->hw_cons_ptr);
 	sw_comp_cons = ecore_chain_get_cons_idx(&rxq->rx_comp_ring);
 
@@ -2723,6 +2730,8 @@ qede_parse_fp_cqe(struct qede_rx_queue *rxq)
 	uint16_t hw_comp_cons, sw_comp_cons, bd_count = 0;
 	union eth_rx_cqe *cqe, *orig_cqe = NULL;
 
+	/* Chip writes this index; order the load after prior accesses. */
+	rte_rmb();
 	hw_comp_cons = rte_le_to_cpu_16(*rxq->hw_cons_ptr);
 	sw_comp_cons = ecore_chain_get_cons_idx(&rxq->rx_comp_ring);
 

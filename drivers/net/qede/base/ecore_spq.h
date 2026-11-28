@@ -77,7 +77,13 @@ struct ecore_spq_entry {
 struct ecore_eq {
 	struct ecore_chain	chain;
 	u8			eq_sb_index;	/* index within the SB */
-	__le16			*p_fw_cons;	/* ptr to index value */
+	/* Points into the status block (sb_pi_array), which the chip
+	 * updates by DMA. Must stay volatile: ecore_int.c assigns it from
+	 * a volatile __le16 *, and dropping the qualifier here would let
+	 * gcc hoist the polling load in ecore_eq_completion() out of the
+	 * SPQ block loop, making every ramrod time out.
+	 */
+	volatile __le16		*p_fw_cons;	/* ptr to index value */
 };
 
 struct ecore_consq {

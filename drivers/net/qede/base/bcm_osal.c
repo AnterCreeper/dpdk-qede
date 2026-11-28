@@ -352,8 +352,28 @@ qede_hw_err_notify(struct ecore_hwfn *p_hwfn, enum ecore_hw_err_type err_type)
 
 	DP_ERR(p_hwfn, "HW error occurred [%s]\n", err_str);
 
-	qede_hw_err_handler(p_hwfn->p_dev, err_type);
+	/* 2026-11-26: do NOT collect a full debug dump here.
+	 *
+	 * qede_hw_err_handler() -> OSAL_SAVE_FW_DUMP -> qede_get_regs()
+	 * walks idle_chk / reg_fifo / igu_fifo / protection_override /
+	 * fw_asserts / grc / mcp_trace, and several of those features are
+	 * read out through the DMAE engine. When the DMAE is already the
+	 * thing that is unhappy (or when the attention itself perturbed
+	 * it), the dump cannot complete, ecore_dmae_operation_wait() spins
+	 * until timeout, and the MFW is left wedged - observed on QL45212H:
+	 * MCP CPU pc {0x0802269c, 0x0802269c, 0x0802269c}, device then
+	 * fails PCIe link training on the next boot.
+	 *
+	 * The kernel driver does not do this: qed_hw_err_notify() only
+	 * calls qed_mcp_send_raw_debug_data() + qed_mcp_gen_mdump_idlechk(),
+	 * both of which go over the MCP mailbox and never touch the DMAE.
+	 * Match that behaviour and just log the error.
+	 */
 
+	/* Keep this: it makes ecore_int_deassertion_aeu_bit() mask the
+	 * offending AEU bit (ecore_int.c ~line 990) so a storming attention
+	 * such as TCM is silenced instead of re-entering forever.
+	 */
 	ecore_int_attn_clr_enable(p_hwfn->p_dev, true);
 }
 

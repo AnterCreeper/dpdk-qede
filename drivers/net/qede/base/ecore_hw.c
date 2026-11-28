@@ -621,7 +621,7 @@ enum _ecore_status_t ecore_dmae_info_alloc(struct ecore_hwfn *p_hwfn)
 	dma_addr_t *p_addr = &p_hwfn->dmae_info.completion_word_phys_addr;
 	struct dmae_cmd **p_cmd = &p_hwfn->dmae_info.p_dmae_cmd;
 	u32 **p_buff = &p_hwfn->dmae_info.p_intermediate_buffer;
-	u32 **p_comp = &p_hwfn->dmae_info.p_completion_word;
+	volatile u32 **p_comp = &p_hwfn->dmae_info.p_completion_word;
 
 	*p_comp = OSAL_DMA_ALLOC_COHERENT(p_hwfn->p_dev, p_addr, sizeof(u32));
 	if (*p_comp == OSAL_NULL) {
@@ -704,27 +704,29 @@ static enum _ecore_status_t ecore_dmae_operation_wait(struct ecore_hwfn *p_hwfn)
 	wait_cnt_limit *= factor;
 #endif
 
-	/* DMAE_E4_TODO : TODO check if we have to call any other function
-	 * other than BARRIER to sync the completion_word since we are not
-	 * using the volatile keyword for this
+	/* The completion word is written by the DMAE behind the CPU's back.
+	 * A compiler barrier is NOT enough: we need a real read barrier so
+	 * the load is re-issued on every iteration and ordered against the
+	 * surrounding DMA. p_completion_word is declared volatile as well.
 	 */
-	OSAL_BARRIER(p_hwfn->p_dev);
-	while (*p_hwfn->dmae_info.p_completion_word != DMAE_COMPLETION_VAL) {
+	while (1) {
+		u32 comp_val;
+
+		OSAL_RMB(p_hwfn->p_dev);
+		comp_val = *p_hwfn->dmae_info.p_completion_word;
+		if (comp_val == DMAE_COMPLETION_VAL)
+			break;
+
 		OSAL_UDELAY(DMAE_MIN_WAIT_TIME);
 		if (++wait_cnt > wait_cnt_limit) {
 			DP_NOTICE(p_hwfn->p_dev, false,
 				  "Timed-out waiting for operation to"
 				  " complete. Completion word is 0x%08x"
 				  " expected 0x%08x.\n",
-				  *p_hwfn->dmae_info.p_completion_word,
-				  DMAE_COMPLETION_VAL);
+				  comp_val, DMAE_COMPLETION_VAL);
 			ecore_status = ECORE_TIMEOUT;
 			break;
 		}
-		/* to sync the completion_word since we are not
-		 * using the volatile keyword for p_completion_word
-		 */
-		OSAL_BARRIER(p_hwfn->p_dev);
 	}
 
 	if (ecore_status == ECORE_SUCCESS)

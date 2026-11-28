@@ -5996,13 +5996,22 @@ ecore_chain_alloc_next_ptr(struct ecore_dev *p_dev, struct ecore_chain *p_chain)
 	u32 i;
 
 	for (i = 0; i < p_chain->page_cnt; i++) {
-		p_virt = OSAL_DMA_ALLOC_COHERENT(p_dev, &p_phys,
-						 ECORE_CHAIN_PAGE_SIZE);
+		p_virt = OSAL_DMA_ALLOC_COHERENT_ALIGNED(p_dev, &p_phys,
+							 ECORE_CHAIN_PAGE_SIZE,
+							 ECORE_CHAIN_PAGE_SIZE);
 		if (!p_virt) {
 			DP_NOTICE(p_dev, false,
 				  "Failed to allocate chain memory\n");
 			return ECORE_NOMEM;
 		}
+
+		/* The kernel's dma_alloc_coherent() guarantees zeroed memory,
+		 * but rte_memzone_reserve_aligned() does not. The chain pages
+		 * hold descriptors that the chip's Fetch Interface validates
+		 * as soon as the queue is started, so uninitialized contents
+		 * make TCM raise tcm_fi_desc_input_violate and wedge the FW.
+		 */
+		OSAL_MEMSET(p_virt, 0, ECORE_CHAIN_PAGE_SIZE);
 
 		if (i == 0) {
 			ecore_chain_init_mem(p_chain, p_virt, p_phys);
@@ -6030,7 +6039,15 @@ ecore_chain_alloc_single(struct ecore_dev *p_dev, struct ecore_chain *p_chain)
 	dma_addr_t p_phys = 0;
 	void *p_virt = OSAL_NULL;
 
-	p_virt = OSAL_DMA_ALLOC_COHERENT(p_dev, &p_phys, ECORE_CHAIN_PAGE_SIZE);
+	/* The chip walks this buffer through a PBL entry and requires the
+	 * page base to be ECORE_CHAIN_PAGE_SIZE aligned. The kernel's
+	 * dma_alloc_coherent() guarantees page alignment, but
+	 * osal_dma_alloc_coherent() only aligns to RTE_CACHE_LINE_SIZE,
+	 * which makes TCM raise tcm_address_error.
+	 */
+	p_virt = OSAL_DMA_ALLOC_COHERENT_ALIGNED(p_dev, &p_phys,
+						 ECORE_CHAIN_PAGE_SIZE,
+						 ECORE_CHAIN_PAGE_SIZE);
 	if (!p_virt) {
 		DP_NOTICE(p_dev, false, "Failed to allocate chain memory\n");
 		return ECORE_NOMEM;
@@ -6070,7 +6087,12 @@ ecore_chain_alloc_pbl(struct ecore_dev *p_dev,
 	size = page_cnt * ECORE_CHAIN_PBL_ENTRY_SIZE;
 
 	if (ext_pbl == OSAL_NULL) {
-		p_pbl_virt = OSAL_DMA_ALLOC_COHERENT(p_dev, &p_pbl_phys, size);
+		/* The chip dereferences this table to resolve descriptor
+		 * pages, so the table base must be page aligned too.
+		 */
+		p_pbl_virt = OSAL_DMA_ALLOC_COHERENT_ALIGNED(p_dev, &p_pbl_phys,
+							     size,
+							     ECORE_CHAIN_PAGE_SIZE);
 	} else {
 		p_pbl_virt = ext_pbl->p_pbl_virt;
 		p_pbl_phys = ext_pbl->p_pbl_phys;
@@ -6085,8 +6107,16 @@ ecore_chain_alloc_pbl(struct ecore_dev *p_dev,
 	}
 
 	for (i = 0; i < page_cnt; i++) {
-		p_virt = OSAL_DMA_ALLOC_COHERENT(p_dev, &p_phys,
-						 ECORE_CHAIN_PAGE_SIZE);
+		/* The chip resolves descriptors relative to this page base
+		 * through the PBL, so the base must be ECORE_CHAIN_PAGE_SIZE
+		 * aligned. The kernel's dma_alloc_coherent() guarantees page
+		 * alignment; osal_dma_alloc_coherent() only aligns to
+		 * RTE_CACHE_LINE_SIZE, which makes TCM raise
+		 * tcm_address_error and wedge the FW.
+		 */
+		p_virt = OSAL_DMA_ALLOC_COHERENT_ALIGNED(p_dev, &p_phys,
+							 ECORE_CHAIN_PAGE_SIZE,
+							 ECORE_CHAIN_PAGE_SIZE);
 		if (!p_virt) {
 			DP_NOTICE(p_dev, false,
 				  "Failed to allocate chain memory\n");

@@ -6,6 +6,7 @@ sources = [
         'ecore_cxt.c',
         'ecore_dcbx.c',
         'ecore_dev.c',
+        'ecore_diag.c',
         'ecore_hw.c',
         'ecore_init_fw_funcs.c',
         'ecore_init_ops.c',

@@ -174,7 +174,11 @@ struct qede_rx_queue {
 	struct rte_mempool *mb_pool;
 	struct ecore_chain rx_bd_ring;
 	struct ecore_chain rx_comp_ring;
-	uint16_t *hw_cons_ptr;
+	/* Points into the status block (sb_pi_array), updated by the chip
+	 * via DMA. Must be volatile or the polling loads in the RX/TX
+	 * burst path get hoisted out of their loops by gcc >= 12.
+	 */
+	volatile uint16_t *hw_cons_ptr;
 	void OSAL_IOMEM *hw_rxq_prod_addr;
 	struct rte_mbuf **sw_rx_ring;
 	struct ecore_sb_info *sb_info;
@@ -208,7 +212,11 @@ struct qede_tx_queue {
 	uint16_t nb_tx_avail;
 	uint16_t tx_free_thresh;
 	uint16_t queue_id;
-	uint16_t *hw_cons_ptr;
+	/* Points into the status block (sb_pi_array), updated by the chip
+	 * via DMA. Must be volatile or the polling loads in the RX/TX
+	 * burst path get hoisted out of their loops by gcc >= 12.
+	 */
+	volatile uint16_t *hw_cons_ptr;
 	uint16_t sw_tx_cons;
 	uint16_t sw_tx_prod;
 	void OSAL_IOMEM *doorbell_addr;

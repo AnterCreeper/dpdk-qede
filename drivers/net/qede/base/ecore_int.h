@@ -135,7 +135,7 @@ typedef enum _ecore_status_t (*ecore_int_comp_cb_t) (struct ecore_hwfn *p_hwfn,
 enum _ecore_status_t ecore_int_register_cb(struct ecore_hwfn *p_hwfn,
 					   ecore_int_comp_cb_t comp_cb,
 					   void *cookie,
-					   u8 *sb_idx, __le16 **p_fw_cons);
+					   u8 *sb_idx, volatile __le16 **p_fw_cons);
 /**
  * @brief ecore_int_unregister_cb - Unregisters callback
  *      function from sp sb.
