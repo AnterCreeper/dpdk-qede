@@ -724,8 +724,19 @@ qede_update_rx_prod(__rte_unused struct qede_dev *edev,
 	 */
 	rte_wmb();
 
-	internal_ram_wr(rxq->hw_rxq_prod_addr, sizeof(rx_prods),
-			(uint32_t *)&rx_prods);
+	/* The producer word must land in the device's MSDM RAM window.
+	 * internal_ram_wr() expands to DIRECT_REG_WR_RELAXED ->
+	 * rte_write32_relaxed(), and a relaxed store to this window does NOT
+	 * reach the device: reading the target back immediately after shows
+	 * 0x00000000, while the non-relaxed DIRECT_REG_WR (rte_write32) reads
+	 * back correctly (verified with a 0xa5a5a5a5 sentinel, 2026-11-28).
+	 *
+	 * With the relaxed store the firmware never saw a producer, so every
+	 * frame was dropped with rx_host_buffer_not_available ==
+	 * rx_mbuf_allocation_errors == rx_mac_frames_ok. Switching to the
+	 * ordered store makes RX work (13/13 frames received, zero missed).
+	 */
+	DIRECT_REG_WR(edev, rxq->hw_rxq_prod_addr, *((uint32_t *)&rx_prods));
 
 	/* mmiowb is needed to synchronize doorbell writes from more than one
 	 * processor. It guarantees that the write arrives to the device before
