@@ -262,8 +262,13 @@ static int qed_slowpath_start(struct ecore_dev *edev,
 	if (rc)
 		goto err;
 
-	/* set int_coalescing_mode */
-	edev->int_coalescing_mode = ECORE_COAL_MODE_ENABLE;
+	/* Polling-mode PMD: host coalescing only delays the status-block
+	 * (hw_cons) updates that the data path spins on -- the 24us RX /
+	 * 48us TX defaults (ECORE_CAU_DEF_*) are pure latency per crossing
+	 * here. Measured 2026-12-02 on nickel-dpdk selftest: ~21us per
+	 * direction, RTT ~42us vs 10.4us floor. Disable it.
+	 */
+	edev->int_coalescing_mode = ECORE_COAL_MODE_DISABLE;
 
 #ifdef CONFIG_ECORE_ZIPPED_FW
 	if (IS_PF(edev)) {
